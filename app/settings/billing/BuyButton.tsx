@@ -1,14 +1,11 @@
 'use client';
 
 import { useState } from 'react';
+import { startCheckout } from './checkoutClient';
 
-export default function BuyButton({
-  priceId,
-  label,
-}: {
-  priceId: string;
-  label: string;
-}) {
+// Plain "go to Stripe Checkout" button. Used when the user has no card on
+// file yet; otherwise PurchaseButton offers the saved cards first.
+export default function BuyButton({ priceId, label }: { priceId: string; label: string }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -16,65 +13,8 @@ export default function BuyButton({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/stripe/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ price_id: priceId }),
-        // 'manual' so fetch returns the 307 response WITHOUT following the
-        // cross-origin redirect to checkout.stripe.com. Without this, the
-        // browser fails to read the cross-origin response and throws
-        // "TypeError: Load failed".
-        redirect: 'manual',
-      });
-
-      // res.type === 'opaqueredirect' when fetch got a redirect it can't follow
-      // (because redirect: 'manual' was set on a non-GET response). We need to
-      // read the Location header from the original response.
-      if (res.type === 'opaqueredirect') {
-        // We can't read the Location header from an opaque redirect — but
-        // our API also returns JSON if we ask for it.
-        // Fallback: re-request with Accept: application/json.
-        const jsonRes = await fetch('/api/stripe/checkout', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-          },
-          body: JSON.stringify({ price_id: priceId }),
-          redirect: 'follow',
-        });
-        if (jsonRes.ok) {
-          const data = await jsonRes.json();
-          if (data.url) {
-            window.location.href = data.url;
-            return;
-          }
-        }
-        setError('Could not get checkout URL');
-        setLoading(false);
-        return;
-      }
-
-      if (res.redirected) {
-        window.location.href = res.url;
-        return;
-      }
-
-      // Direct JSON response
-      if (res.ok) {
-        const data = await res.json();
-        if (data.url) {
-          window.location.href = data.url;
-          return;
-        }
-      }
-      const ct = res.headers.get('content-type') || '';
-      if (ct.includes('application/json')) {
-        const data = await res.json().catch(() => ({}));
-        setError(data.error || data.detail || `Server error ${res.status}`);
-      } else {
-        setError(`Server returned HTTP ${res.status}`);
-      }
+      const err = await startCheckout(priceId);
+      if (err) setError(err);
     } catch (e) {
       setError(`Network error: ${(e as Error).message || 'request failed'}`);
     } finally {

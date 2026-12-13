@@ -58,6 +58,7 @@ export async function POST(req: NextRequest) {
           if (pmId) {
             const pm = await stripe.paymentMethods.retrieve(pmId);
             if (pm.card) {
+              await query(`UPDATE or_payment_methods SET is_default = false WHERE user_id = $1`, [userId]);
               await query(
                 `INSERT INTO or_payment_methods
                    (user_id, stripe_payment_method_id, brand, last4, exp_month, exp_year, is_default)
@@ -94,6 +95,10 @@ export async function POST(req: NextRequest) {
         );
         const userId = users.rows[0]?.id;
         if (userId && pm.card) {
+          // A newly attached card becomes the default; clear the others so
+          // exactly one card is flagged (the Stripe customer default follows
+          // via checkout.session.completed / set-default-card).
+          await query(`UPDATE or_payment_methods SET is_default = false WHERE user_id = $1`, [userId]);
           await query(
             `INSERT INTO or_payment_methods
                (user_id, stripe_payment_method_id, brand, last4, exp_month, exp_year, is_default)
@@ -186,13 +191,14 @@ export async function POST(req: NextRequest) {
           : null;
         // Compose description: line items if available
         const desc = (inv.lines?.data?.[0]?.description as string | undefined) || null;
+        const kind = subscriptionId ? 'subscription' : 'one_time';
         await query(
           `INSERT INTO or_invoices (
             user_id, stripe_invoice_id, stripe_subscription_id,
             amount_due_cents, amount_paid_cents, currency, status,
             description, hosted_invoice_url, invoice_pdf_url,
-            period_start, period_end, paid_at
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+            period_start, period_end, paid_at, kind
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
           ON CONFLICT (stripe_invoice_id) DO UPDATE SET
             status = EXCLUDED.status,
             amount_due_cents = EXCLUDED.amount_due_cents,
@@ -200,7 +206,8 @@ export async function POST(req: NextRequest) {
             hosted_invoice_url = EXCLUDED.hosted_invoice_url,
             invoice_pdf_url = EXCLUDED.invoice_pdf_url,
             paid_at = EXCLUDED.paid_at,
-            description = EXCLUDED.description`,
+            description = EXCLUDED.description,
+            kind = COALESCE(or_invoices.kind, EXCLUDED.kind)`,
           [
             userId,
             inv.id,
@@ -215,6 +222,7 @@ export async function POST(req: NextRequest) {
             periodStart,
             periodEnd,
             paidAt,
+            kind,
           ]
         );
         break;

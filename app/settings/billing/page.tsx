@@ -1,10 +1,14 @@
 import { redirect } from 'next/navigation';
 import { getSessionUser } from '@/lib/auth';
 import { query } from '@/lib/db';
-import { stripeConfigured, getStripe } from '@/lib/stripe';
+import { stripeConfigured, getStripe, publishableKey } from '@/lib/stripe';
+import { ensureCatalog } from '@/lib/catalog';
 import AddCardForm from './AddCardForm';
 import BuyButton from './BuyButton';
+import PurchaseButton, { cardLabel, type SavedCard } from './PurchaseButton';
 import SetDefaultCardButton from './SetDefaultCardButton';
+
+export const dynamic = 'force-dynamic';
 
 interface Card {
   stripe_payment_method_id: string;
@@ -42,7 +46,32 @@ interface Invoice {
   kind: 'subscription' | 'one_time' | null;
 }
 
-export default async function BillingPage() {
+interface Price {
+  id: string;
+  amount: number | null;
+  currency: string;
+  recurring: { interval: string } | null;
+  nickname: string | null;
+}
+interface Product {
+  id: string;
+  name: string;
+  description: string | null;
+  prices: Price[];
+}
+
+const fmtPrice = (cents: number | null, currency: string, recurring?: { interval: string } | null) => {
+  if (cents === null) return '';
+  const amt = (cents / 100).toFixed(2);
+  const cur = currency.toUpperCase();
+  return `$${amt} ${cur}${recurring ? ` / ${recurring.interval}` : ''}`;
+};
+
+export default async function BillingPage({
+  searchParams,
+}: {
+  searchParams?: Record<string, string | string[] | undefined>;
+}) {
   let user;
   try {
     user = await getSessionUser();
@@ -56,6 +85,9 @@ export default async function BillingPage() {
   }
   if (!user) redirect('/login');
 
+  const stripeReady = stripeConfigured();
+  const pk = stripeReady ? publishableKey() : null;
+
   let cards: { rows: Card[] } = { rows: [] };
   let subs: { rows: Sub[] } = { rows: [] };
   let invoices: { rows: Invoice[] } = { rows: [] };
@@ -68,6 +100,31 @@ export default async function BillingPage() {
     );
   } catch (e) {
     console.error('[billing] cards query failed:', (e as Error).message);
+  }
+
+  // Exactly one card should be the default. Older webhook deliveries could
+  // flag several, so reconcile against the Stripe customer's real default.
+  if (stripeReady && user.stripe_customer_id && cards.rows.length > 0) {
+    const defaults = cards.rows.filter((c) => c.is_default);
+    if (defaults.length !== 1) {
+      try {
+        const customer = await getStripe().customers.retrieve(user.stripe_customer_id);
+        const stripeDefault = !customer.deleted
+          ? (typeof customer.invoice_settings?.default_payment_method === 'string'
+              ? customer.invoice_settings.default_payment_method
+              : customer.invoice_settings?.default_payment_method?.id) ?? null
+          : null;
+        const chosen =
+          cards.rows.find((c) => c.stripe_payment_method_id === stripeDefault)?.stripe_payment_method_id ??
+          (defaults[0] ?? cards.rows[0]).stripe_payment_method_id;
+        await query(`UPDATE or_payment_methods SET is_default = (stripe_payment_method_id = $2) WHERE user_id = $1`, [user.id, chosen]);
+        cards.rows = cards.rows
+          .map((c) => ({ ...c, is_default: c.stripe_payment_method_id === chosen }))
+          .sort((a, b) => Number(b.is_default) - Number(a.is_default));
+      } catch (e) {
+        console.error('[billing] default reconcile failed:', (e as Error).message);
+      }
+    }
   }
 
   try {
@@ -92,45 +149,79 @@ export default async function BillingPage() {
     console.error('[billing] invoices query failed:', (e as Error).message);
   }
 
-  let products: Array<any> = [];
-  const stripeReady = stripeConfigured();
+  const products: Product[] = [];
   if (stripeReady) {
     try {
+      // Make sure every option we sell (incl. the $799 token pack) exists in Stripe.
+      await ensureCatalog();
       const stripe = getStripe();
       const prods = await stripe.products.list({ active: true, limit: 20 });
       for (const p of prods.data) {
-        const prices = await stripe.prices.list({ product: p.id, active: true, limit: 5 });
-        products.push({
-          id: p.id,
-          name: p.name,
-          description: p.description,
-          prices: prices.data.map(pr => ({
+        const prices = await stripe.prices.list({ product: p.id, active: true, limit: 10 });
+        const list: Price[] = prices.data
+          .filter((pr) => pr.unit_amount !== null)
+          .map((pr) => ({
             id: pr.id,
             amount: pr.unit_amount,
             currency: pr.currency,
             recurring: pr.recurring ? { interval: pr.recurring.interval } : null,
-          })),
-        });
+            nickname: pr.nickname,
+          }))
+          .sort((a, b) => (a.amount ?? 0) - (b.amount ?? 0));
+        if (list.length === 0) continue;
+        products.push({ id: p.id, name: p.name, description: p.description, prices: list });
       }
     } catch (e) {
       console.error('[billing] products fetch failed:', (e as Error).message);
     }
   }
 
-  const fmtPrice = (cents: number | null, currency: string, recurring?: { interval: string } | null) => {
-    if (cents === null) return '';
-    const amt = (cents / 100).toFixed(2);
-    const cur = currency.toUpperCase();
-    return `$${amt} ${cur}${recurring ? ` / ${recurring.interval}` : ''}`;
+  const savedCards: SavedCard[] = cards.rows.map((c) => ({
+    id: c.stripe_payment_method_id,
+    brand: c.brand,
+    last4: c.last4,
+    expMonth: c.exp_month,
+    expYear: c.exp_year,
+    isDefault: c.is_default,
+  }));
+
+  const activeSubPriceIds = new Set(
+    subs.rows.filter((s) => s.status === 'active' || s.status === 'trialing').map((s) => s.stripe_price_id)
+  );
+
+  const flag = (k: string) => {
+    const v = searchParams?.[k];
+    return v === '1' || (Array.isArray(v) && v[0] === '1');
   };
+  const notice = flag('paid')
+    ? { tone: 'ok', text: 'Payment received. Your receipt is listed under Invoices.' }
+    : flag('subscribed')
+    ? { tone: 'ok', text: 'Subscription active. Thanks!' }
+    : flag('added')
+    ? { tone: 'ok', text: 'Card saved. You can now use it to pay for any plan below.' }
+    : flag('cancelled')
+    ? { tone: 'warn', text: 'Checkout cancelled. Nothing was charged.' }
+    : searchParams?.error
+    ? { tone: 'warn', text: decodeURIComponent(String(searchParams.error)) }
+    : null;
 
   return (
     <div className="max-w-[920px]">
-      <h1 className="text-[26px] font-semibold mb-1">Billing</h1>
-      <p className="text-[13.5px] text-text-4 mb-8">Add a payment method, choose a plan, view invoices.</p>
+      <h1 className="text-[22px] sm:text-[26px] font-semibold mb-1">Billing</h1>
+      <p className="text-[13.5px] text-text-4 mb-6 sm:mb-8">Add a payment method, choose a plan, view invoices.</p>
+
+      {notice && (
+        <div
+          className={`rounded-[12px] px-4 py-3 mb-6 text-[13px] ${
+            notice.tone === 'ok' ? 'bg-[#1e3a23] text-[#9fe0ab]' : 'bg-[#3a2a17] text-[#ffd479]'
+          }`}
+        >
+          {notice.text}
+        </div>
+      )}
 
       {/* Payment methods */}
-      <div className="bg-surface hairline rounded-[14px] p-7 mb-6">
+      <div className="bg-surface hairline rounded-[14px] p-5 sm:p-7 mb-6">
         <div className="mb-4">
           <div className="text-[11px] uppercase tracking-[0.16em] text-text-4 mb-1">Payment methods</div>
           <div className="text-[14px] text-text-2">Cards on file for future charges</div>
@@ -141,11 +232,11 @@ export default async function BillingPage() {
         ) : (
           <div className="space-y-3 mb-5">
             {cards.rows.map((c) => (
-              <div key={c.stripe_payment_method_id} className="flex items-center justify-between bg-card-alt hairline rounded-[10px] px-4 py-3">
-                <div className="flex items-center gap-3">
-                  <div className="text-[20px]">💳</div>
-                  <div>
-                    <div className="text-[14px] capitalize">{c.brand} •••• {c.last4}</div>
+              <div key={c.stripe_payment_method_id} className="flex items-center justify-between gap-3 bg-card-alt hairline rounded-[10px] px-4 py-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="text-[20px] flex-none">💳</div>
+                  <div className="min-w-0">
+                    <div className="text-[14px] truncate">{cardLabel(c)}</div>
                     {c.exp_month && c.exp_year && (
                       <div className="text-[11.5px] text-text-4">Exp {String(c.exp_month).padStart(2, '0')}/{c.exp_year}</div>
                     )}
@@ -170,7 +261,7 @@ export default async function BillingPage() {
 
       {/* Invoices */}
       {invoices.rows.length > 0 && (
-        <div className="bg-surface hairline rounded-[14px] p-7 mb-6">
+        <div className="bg-surface hairline rounded-[14px] p-5 sm:p-7 mb-6">
           <div className="text-[11px] uppercase tracking-[0.16em] text-text-4 mb-3">Invoices</div>
           <div className="space-y-2">
             {invoices.rows.map((inv) => {
@@ -183,8 +274,8 @@ export default async function BillingPage() {
                 inv.kind === 'subscription' ||
                 /subscription|month|per month/i.test(inv.description || '');
               return (
-                <div key={inv.id} className="flex items-center justify-between bg-card-alt hairline rounded-[10px] px-4 py-3">
-                  <div className="flex-1">
+                <div key={inv.id} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-card-alt hairline rounded-[10px] px-4 py-3">
+                  <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className={`text-[10.5px] uppercase tracking-[0.14em] px-1.5 py-0.5 rounded ${isPaid ? 'bg-[#1e3a23] text-[#7fd490]' : 'bg-[#3a2a17] text-[#ffd479]'}`}>
                         {inv.status}
@@ -200,7 +291,7 @@ export default async function BillingPage() {
                       <div className="text-[11.5px] text-text-4 mt-1 line-clamp-1">{inv.description}</div>
                     )}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-none">
                     {inv.stripe_invoice_id.startsWith('ch_') ? (
                       // Backfilled charge — link to our own branded receipt page
                       <a href={`/receipts/${inv.id}`} target="_blank" rel="noopener noreferrer"
@@ -224,24 +315,55 @@ export default async function BillingPage() {
 
       {/* Available products */}
       {stripeReady && products.length > 0 && (
-        <div className="bg-surface hairline rounded-[14px] p-7 mb-6">
-          <div className="text-[11px] uppercase tracking-[0.16em] text-text-4 mb-3">Plans &amp; services</div>
+        <div className="bg-surface hairline rounded-[14px] p-5 sm:p-7 mb-6">
+          <div className="text-[11px] uppercase tracking-[0.16em] text-text-4 mb-1">Plans &amp; services</div>
+          {savedCards.length > 0 ? (
+            <div className="text-[12.5px] text-text-4 mb-4">
+              Pay with a card on file. Your default is {cardLabel(savedCards.find((c) => c.isDefault) ?? savedCards[0])}.
+            </div>
+          ) : (
+            <div className="text-[12.5px] text-text-4 mb-4">
+              Add a card above to pay in one tap, or check out with Stripe.
+            </div>
+          )}
           <div className="grid gap-3">
-            {products.map((p: any) => (
-              <div key={p.id} className="bg-card-alt hairline rounded-[12px] p-5">
-                <div className="flex items-baseline justify-between gap-4 mb-2">
+            {products.map((p) => (
+              <div key={p.id} className="bg-card-alt hairline rounded-[12px] p-4 sm:p-5">
+                <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1 sm:gap-4 mb-2">
                   <div className="text-[16px] font-semibold">{p.name}</div>
-                  {p.description && <div className="text-[12px] text-text-4 text-right max-w-[60%]">{p.description}</div>}
+                  {p.description && <div className="text-[12px] text-text-4 sm:text-right sm:max-w-[60%]">{p.description}</div>}
                 </div>
                 <div className="space-y-2 mt-3">
-                  {p.prices.map((pr: any) => (
-                    <div key={pr.id} className="flex items-center justify-between bg-bg/40 rounded-[8px] px-3 py-2.5">
-                      <div>
-                        <div className="text-[14px] font-mono">{fmtPrice(pr.amount, pr.currency, pr.recurring)}</div>
+                  {p.prices.map((pr) => {
+                    const priceLabel = fmtPrice(pr.amount, pr.currency, pr.recurring);
+                    const alreadyActive = !!pr.recurring && activeSubPriceIds.has(pr.id);
+                    return (
+                      <div key={pr.id} className="flex items-center justify-between gap-3 bg-bg/40 rounded-[8px] px-3 py-2.5">
+                        <div className="min-w-0">
+                          <div className="text-[14px] font-mono">{priceLabel}</div>
+                          {pr.nickname && p.prices.length > 1 && (
+                            <div className="text-[11px] text-text-4 truncate">{pr.nickname}</div>
+                          )}
+                          {alreadyActive && (
+                            <div className="text-[10.5px] uppercase tracking-[0.14em] text-accent mt-0.5">Active</div>
+                          )}
+                        </div>
+                        {savedCards.length > 0 ? (
+                          <PurchaseButton
+                            priceId={pr.id}
+                            label={pr.recurring ? (alreadyActive ? 'Renew' : 'Subscribe') : 'Buy'}
+                            productName={p.name}
+                            priceLabel={priceLabel}
+                            recurring={!!pr.recurring}
+                            cards={savedCards}
+                            publishableKey={pk}
+                          />
+                        ) : (
+                          <BuyButton priceId={pr.id} label={pr.recurring ? 'Subscribe' : 'Buy'} />
+                        )}
                       </div>
-                      <BuyButton priceId={pr.id} label={pr.recurring ? 'Subscribe' : 'Buy'} />
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             ))}
