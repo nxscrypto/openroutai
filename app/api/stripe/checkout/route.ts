@@ -74,10 +74,16 @@ export async function POST(req: NextRequest) {
     // NOTE: allow_promotion_codes is NOT allowed in setup mode (Stripe rejects).
     // We only set it for subscription/payment modes.
     // NOTE: consent_collection requires ToS acceptance in dashboard — leave it out.
+    // saved_payment_method_options makes Checkout list the customer's cards
+    // on file (whatever their allow_redisplay flag) so a returning customer
+    // can pick one instead of retyping it.
     const baseCheckout = {
       customer: customerId,
       payment_method_types: ['card'] as ('card')[],
       tax_id_collection: { enabled: false },
+      saved_payment_method_options: {
+        allow_redisplay_filters: ['always', 'limited', 'unspecified'] as ('always' | 'limited' | 'unspecified')[],
+      },
       metadata: { or_user_id: user.id },
     };
 
@@ -99,6 +105,11 @@ export async function POST(req: NextRequest) {
         ...baseCheckout,
         allow_promotion_codes: false,
         invoice_creation: { enabled: true },
+        // Let the customer tick "save this card" so it lands on file for next time.
+        saved_payment_method_options: {
+          ...baseCheckout.saved_payment_method_options,
+          payment_method_save: 'enabled' as const,
+        },
         mode: 'payment',
         line_items: [{ price: price.id, quantity: 1 }],
         payment_intent_data: {
@@ -110,8 +121,10 @@ export async function POST(req: NextRequest) {
       });
     } else {
       // Setup mode — card on file. No allow_promotion_codes here (Stripe rejects).
+      const { saved_payment_method_options: _unused, ...setupBase } = baseCheckout;
+      void _unused;
       session = await stripe.checkout.sessions.create({
-        ...baseCheckout,
+        ...setupBase,
         mode: 'setup',
         success_url: `${origin}/settings/billing?added=1&session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${origin}/settings/billing?cancelled=1`,

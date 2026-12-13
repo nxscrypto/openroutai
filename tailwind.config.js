@@ -14,6 +14,8 @@ module.exports = {
         'surface-input': '#111413',
         'surface-hover':  '#0d100e',
         'card-hover':     '#101310',
+        'card-alt':       '#0e110f',
+        border:           'rgba(255,255,255,.08)',
         accent:          '#d6f43a',
         'accent-hover':   '#eaffa0',
         'accent-deep':    '#4b6b0d',

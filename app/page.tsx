@@ -50,79 +50,80 @@ export default function LandingPage() {
   return (
     <main style={{ minHeight: '100vh', overflowX: 'hidden', background: 'radial-gradient(120% 80% at 70% -10%, #10160f 0%, #07080a 55%, #07080a 100%)' }}>
       {/* HERO CANVAS */}
-      <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[860px] overflow-hidden pointer-events-none">
+      <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[640px] md:h-[860px] overflow-hidden pointer-events-none">
         <HeroCanvas />
         <div className="absolute inset-0" style={{ background: 'linear-gradient(to bottom, rgba(7,8,10,0) 55%, #07080a 100%)' }} />
       </div>
 
       {/* HEADER */}
-      <header className="relative max-w-site mx-auto flex items-center justify-between gap-6 px-12 py-7">
+      <header className="relative max-w-site mx-auto flex items-center justify-between gap-4 px-5 sm:px-8 lg:px-12 py-5 md:py-7">
         <div className="flex items-center gap-3">
           <div className="relative w-[26px] h-[26px] rounded-full bg-logo-sphere shadow-logo-sphere" />
-          <span className="text-[17px] font-semibold tracking-[-0.01em]">Open Rout AI</span>
+          <span className="text-[16px] md:text-[17px] font-semibold tracking-[-0.01em]">Open Rout AI</span>
         </div>
-        <nav className="flex items-center gap-[34px] text-[14px] text-text-3">
-          <a href="#services" className="hover:text-text transition-colors">Services</a>
-          <a href="#routing"  className="hover:text-text transition-colors">Routing</a>
-          <a href="#models"   className="hover:text-text transition-colors">Models</a>
+        <nav className="flex items-center gap-5 lg:gap-[34px] text-[14px] text-text-3">
+          <a href="#services" className="hidden md:inline hover:text-text transition-colors">Services</a>
+          <a href="#routing"  className="hidden md:inline hover:text-text transition-colors">Routing</a>
+          <a href="#models"   className="hidden md:inline hover:text-text transition-colors">Models</a>
           <button
             onClick={() => openAuth('signup')}
-            className="font-sans text-[14px] font-semibold text-bg bg-accent border-0 rounded-full px-[22px] py-[11px] cursor-pointer shadow-btn-nav hover:bg-accent-hover transition-colors"
+            className="font-sans text-[13px] md:text-[14px] font-semibold text-bg bg-accent border-0 rounded-full px-4 py-2.5 md:px-[22px] md:py-[11px] cursor-pointer shadow-btn-nav hover:bg-accent-hover transition-colors whitespace-nowrap"
           >
-            Sign up / Sign in
+            <span className="md:hidden">Sign in</span>
+            <span className="hidden md:inline">Sign up / Sign in</span>
           </button>
         </nav>
       </header>
 
       {/* HERO CONTENT */}
-      <section className="relative max-w-site mx-auto px-12 pt-[120px]">
+      <section className="relative max-w-site mx-auto px-5 sm:px-8 lg:px-12 pt-14 sm:pt-20 md:pt-[120px]">
         <h1
-          className="m-0 font-medium tracking-[-0.035em] max-w-[15ch]"
-          style={{ fontSize: '78px', lineHeight: 0.98, textWrap: 'balance' }}
+          className="m-0 font-medium tracking-[-0.035em] max-w-[15ch] leading-[0.98]"
+          style={{ fontSize: 'clamp(42px, 9vw, 78px)', textWrap: 'balance' }}
         >
           Every Agent. One Route.
         </h1>
         <p
-          className="mt-[26px] max-w-[52ch] text-text-3 text-text-3 text-[19px] leading-[1.6] text-wrap-pretty"
+          className="mt-5 md:mt-[26px] max-w-[52ch] text-text-3 text-[16px] md:text-[19px] leading-[1.6] text-pretty"
         >
           Open Rout AI builds the agents, routing, and software that make AI usable inside a real business. We handle model selection, integration, and the plumbing underneath it.
         </p>
-        <div className="flex items-center gap-5 mt-10">
+        <div className="flex items-center gap-5 mt-8 md:mt-10">
           <button
             onClick={() => openAuth('signup')}
-            className="font-sans text-[16px] font-semibold text-bg bg-accent border-0 rounded-full px-8 py-4 cursor-pointer shadow-btn-primary hover:bg-accent-hover transition-colors"
+            className="w-full sm:w-auto font-sans text-[16px] font-semibold text-bg bg-accent border-0 rounded-full px-8 py-4 cursor-pointer shadow-btn-primary hover:bg-accent-hover transition-colors"
           >
             Sign up / Sign in
           </button>
         </div>
-        <div className="h-[200px]" />
+        <div className="h-[90px] sm:h-[140px] md:h-[200px]" />
       </section>
 
       {/* SERVICES */}
-      <section id="services" className="relative max-w-site mx-auto px-12 pt-10">
+      <section id="services" className="relative max-w-site mx-auto px-5 sm:px-8 lg:px-12 pt-6 md:pt-10 scroll-mt-20">
         <div className="eyebrow">What we do</div>
-        <div className="grid grid-cols-4 gap-px mt-7 bg-white/[0.07] border border-white/[0.07] rounded-[14px] overflow-hidden">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px mt-5 md:mt-7 bg-white/[0.07] border border-white/[0.07] rounded-[14px] overflow-hidden">
           {SERVICES.map((s) => (
             <div
               key={s.no}
-              className="bg-surface px-[26px] pt-[30px] pb-[34px] min-h-[230px] flex flex-col hover:bg-card-hover transition-colors"
+              className="bg-surface px-5 sm:px-[26px] pt-6 sm:pt-[30px] pb-7 sm:pb-[34px] lg:min-h-[230px] flex flex-col hover:bg-card-hover transition-colors"
             >
               <div className="font-mono text-[11px] text-accent">{s.no}</div>
-              <div className="mt-[22px] text-[19px] font-semibold tracking-[-0.01em]">{s.title}</div>
-              <p className="mt-3 text-[14px] leading-[1.6] text-text-4 text-wrap-pretty">{s.body}</p>
+              <div className="mt-3 sm:mt-[22px] text-[18px] md:text-[19px] font-semibold tracking-[-0.01em]">{s.title}</div>
+              <p className="mt-3 text-[14px] leading-[1.6] text-text-4 text-pretty">{s.body}</p>
             </div>
           ))}
         </div>
       </section>
 
       {/* ROUTING */}
-      <section id="routing" className="relative max-w-site mx-auto px-12 pt-[120px] grid grid-cols-2 gap-20 items-center">
+      <section id="routing" className="relative max-w-site mx-auto px-5 sm:px-8 lg:px-12 pt-16 md:pt-[120px] grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-20 items-center scroll-mt-20">
         <div>
           <div className="eyebrow">Routing</div>
-          <h2 className="mt-[22px] text-[44px] leading-[1.05] font-medium tracking-[-0.03em] max-w-[20ch]">
+          <h2 className="mt-4 md:mt-[22px] text-[30px] sm:text-[36px] lg:text-[44px] leading-[1.08] lg:leading-[1.05] font-medium tracking-[-0.03em] max-w-[20ch]">
             Requests find the cheapest model that can still do the job.
           </h2>
-          <p className="mt-[22px] text-[17px] leading-[1.65] text-text-3 max-w-[46ch] text-wrap-pretty">
+          <p className="mt-4 md:mt-[22px] text-[15.5px] md:text-[17px] leading-[1.65] text-text-3 max-w-[46ch] text-pretty">
             One endpoint in front of every provider. Classifiers score each request, the router picks a model, and failover happens before your users notice.
           </p>
           <div className="grid gap-[14px] mt-[34px]">
@@ -138,7 +139,7 @@ export default function LandingPage() {
         {/* CSS-only sphere */}
         <div
           aria-hidden="true"
-          className="relative aspect-square w-full animate-float-y"
+          className="relative aspect-square w-[70%] max-w-[320px] mx-auto lg:w-full lg:max-w-none animate-float-y"
         >
           <div
             className="absolute inset-[12%] rounded-full shadow-routing-sphere"
@@ -156,8 +157,8 @@ export default function LandingPage() {
       </section>
 
       {/* PROVIDER TICKER */}
-      <section id="models" className="relative mt-[120px] border-y hairline overflow-hidden">
-        <div className="py-[22px] flex w-max gap-14 animate-ticker font-mono text-[12px] tracking-[.1em] uppercase text-text-6">
+      <section id="models" className="relative mt-16 md:mt-[120px] border-y hairline overflow-hidden scroll-mt-20">
+        <div className="py-[18px] md:py-[22px] flex w-max gap-10 md:gap-14 animate-ticker font-mono text-[12px] tracking-[.1em] uppercase text-text-6">
           {[...TICKER_ITEMS, ...TICKER_ITEMS].map((name, i) => (
             <span key={i}>{name}</span>
           ))}
@@ -165,17 +166,17 @@ export default function LandingPage() {
       </section>
 
       {/* CLOSING CTA */}
-      <section className="max-w-site mx-auto px-12 py-[130px] text-center">
-        <h2 className="text-[52px] leading-[1.05] font-medium tracking-[-0.03em] max-w-[20ch] mx-auto">
+      <section className="max-w-site mx-auto px-5 sm:px-8 lg:px-12 py-20 md:py-[130px] text-center">
+        <h2 className="text-[34px] sm:text-[42px] lg:text-[52px] leading-[1.05] font-medium tracking-[-0.03em] max-w-[20ch] mx-auto">
           Route your first request today.
         </h2>
-        <p className="mt-[22px] text-[17px] leading-[1.65] text-text-3 max-w-[44ch] mx-auto text-wrap-pretty">
+        <p className="mt-4 md:mt-[22px] text-[15.5px] md:text-[17px] leading-[1.65] text-text-3 max-w-[44ch] mx-auto text-pretty">
           Create an account, add credits, and point your existing SDK at one endpoint.
         </p>
-        <div className="mt-10">
+        <div className="mt-8 md:mt-10">
           <button
             onClick={() => openAuth('signup')}
-            className="font-sans text-[16px] font-semibold text-bg bg-accent border-0 rounded-full px-[34px] py-4 cursor-pointer shadow-btn-primary hover:bg-accent-hover transition-colors"
+            className="w-full sm:w-auto font-sans text-[16px] font-semibold text-bg bg-accent border-0 rounded-full px-[34px] py-4 cursor-pointer shadow-btn-primary hover:bg-accent-hover transition-colors"
           >
             Sign up / Sign in
           </button>
@@ -183,7 +184,7 @@ export default function LandingPage() {
       </section>
 
       {/* FOOTER */}
-      <footer className="border-t hairline py-7 px-12 flex items-center justify-between font-mono text-[11px] tracking-[.06em] uppercase text-text-7">
+      <footer className="border-t hairline py-6 md:py-7 px-5 sm:px-8 lg:px-12 flex flex-col sm:flex-row items-center justify-between gap-3 font-mono text-[11px] tracking-[.06em] uppercase text-text-7">
         <span>Open Rout AI</span>
         <a href="mailto:hello@openrout.ai" className="hover:text-text transition-colors">hello@openrout.ai</a>
       </footer>
@@ -245,7 +246,7 @@ function AuthModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] grid place-items-center px-5 backdrop-blur-md"
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-5 backdrop-blur-md"
       style={{ background: 'rgba(4,5,6,.78)' }}
       onMouseDown={(e) => {
         // Only dismiss when the drag STARTS and ENDS on the backdrop.
@@ -258,7 +259,7 @@ function AuthModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[420px] bg-surface hairline-strong rounded-[18px] px-8 pt-[34px] pb-[30px] shadow-modal animate-rise"
+        className="w-full sm:max-w-[420px] bg-surface hairline-strong rounded-t-[18px] sm:rounded-[18px] px-6 sm:px-8 pt-7 sm:pt-[34px] pb-[max(30px,env(safe-area-inset-bottom))] shadow-modal animate-rise max-h-[92vh] overflow-y-auto"
       >
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-2.5">
