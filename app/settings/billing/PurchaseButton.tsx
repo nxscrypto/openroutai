@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { loadStripe, type Stripe } from '@stripe/stripe-js';
 import { startCheckout } from './checkoutClient';
+import { cardLabel } from './cardLabel';
 
 export interface SavedCard {
   id: string;        // pm_...
@@ -19,13 +20,6 @@ function getStripeJs(pk: string) {
   return stripePromise;
 }
 
-const BRAND_LABEL: Record<string, string> = {
-  visa: 'Visa', mastercard: 'Mastercard', amex: 'Amex', discover: 'Discover',
-  diners: 'Diners Club', jcb: 'JCB', unionpay: 'UnionPay', link: 'Link',
-};
-export function cardLabel(c: { brand: string; last4: string }) {
-  return `${BRAND_LABEL[c.brand.toLowerCase()] ?? c.brand} •••• ${c.last4}`;
-}
 
 /**
  * "Buy" / "Subscribe" button that lets the user pick one of the cards already

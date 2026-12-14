@@ -5,7 +5,8 @@ import { stripeConfigured, getStripe, publishableKey } from '@/lib/stripe';
 import { ensureCatalog } from '@/lib/catalog';
 import AddCardForm from './AddCardForm';
 import BuyButton from './BuyButton';
-import PurchaseButton, { cardLabel, type SavedCard } from './PurchaseButton';
+import PurchaseButton, { type SavedCard } from './PurchaseButton';
+import { cardLabel } from './cardLabel';
 import SetDefaultCardButton from './SetDefaultCardButton';
 
 export const dynamic = 'force-dynamic';
